@@ -67,16 +67,16 @@ def create_post(post:Post=Body(...),db:Session = Depends(get_db)):
     # conn.commit()  # to save changes to database
     # return {"data": new_post}
     
-    
-    new_post=models.Post(title=post.title,content=post.content,published=post.published)
+    new_post=models.Post(**post.model_dump()) #unpaking post model data
     db.add(new_post)
     db.commit()
     db.refresh(new_post)
 
 @app.get("/posts/{id}")  # id is a path parameter.. 
-def get_post(id:int,response:Response):
-    cursor.execute("""SELECT * FROM posts WHERE id = %s """,(str(id),))
-    post = cursor.fetchone()
+def get_post(id:int,response:Response,db:Session = Depends(get_db)):
+    # cursor.execute("""SELECT * FROM posts WHERE id = %s """,(str(id),))
+    # post = cursor.fetchone()
+    post = db.query(models.Post).filter(models.Post.id == id).first()
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail=f"post with id: {id} was not found")
@@ -93,13 +93,17 @@ def get_post(id:int,response:Response):
         
     
 @app.delete("/posts/{id}",status_code=status.HTTP_204_NO_CONTENT)
-def delete_post(id:int):
-    cursor.execute(""" DELETE FROM posts WHERE id = %s RETURNING *""",(str(id),))
-    deleted_post = cursor.fetchone()
-    conn.commit()
-    if deleted_post == None:
+def delete_post(id:int,db:Session = Depends(get_db)):
+    # cursor.execute(""" DELETE FROM posts WHERE id = %s RETURNING *""",(str(id),))
+    # deleted_post = cursor.fetchone()
+    # conn.commit()
+    deleted_post = db.query(models.Post).filter(models.Post.id == id)
+    if deleted_post.first() == None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail=f"post with id: {id} was not found")
+    deleted_post.delete(synchronize_session=False)
+    db.commit()
+        
     return Response(status_code=status.HTTP_404_NO_CONTENT)    
     # for index,post in enumerate(my_posts):
     #     if post["id"] == id:
@@ -114,13 +118,19 @@ def find_index_post(id):
             return index
 
 @app.put("/posts/{id}")
-def update_post(id:int,post:Post):
-    cursor.execute("""UPDATE posts SET title = %s,content = %s,published = %s""",(str(post.title),str(post.content),str(post.published))
-                   + " WHERE id = %s RETURNING *",(str(id),))
-    updated_post = cursor.fetchone()
-    conn.commit()
-    if updated_post == None:
+def update_post(id:int,post:Post,db:Session = Depends(get_db)):
+    # cursor.execute("""UPDATE posts SET title = %s,content = %s,published = %s""",(str(post.title),str(post.content),str(post.published))
+    #                + " WHERE id = %s RETURNING *",(str(id),))
+    # updated_post = cursor.fetchone()
+    # conn.commit()
+    
+    post_query = db.query(models.Post).filter(models.Post.id == id)
+    post = post_query.first()
+    if post == None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=f"post with id:{id} was not found")
+    post_query.update(post.model_dump(),synchronize_session=False)
+    db.commit()
+    updated_post = post_query.first()
     return {"data": updated_post}
 
     # index = find_index_post(id)
